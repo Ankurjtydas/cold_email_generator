@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Cold Email Generator</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for a clean look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* This style preserves line breaks in the generated email */
+        #result-email { white-space: pre-wrap; } 
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-900 mb-2">AI Cold Email Generator</h1>
+            <p class="text-lg text-gray-600 max-w-2xl mx-auto">Enter a job posting URL to automatically scrape details and generate a tailored outreach email.</p>
+        </header>
+
+        <main class="bg-white rounded-2xl shadow-xl p-6 md:p-10 max-w-4xl mx-auto">
+            
+            <div class="mb-6">
+                <label for="url-input" class="block text-lg font-medium text-gray-800 mb-2">Job Posting URL</label>
+                <input type="url" id="url-input" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 transition" placeholder="https://jobs.example.com/posting/12345" value="https://jobs.cisco.com/jobs/ProjectDetail/Software-Engineering-Technical-Leader/1446943">
+            </div>
+
+            <div class="mb-8">
+                <button id="generate-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition-all duration-300 ease-in-out transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed">
+                    Generate Email
+                </button>
+            </div>
+
+            <!-- This section will display the final result -->
+            <div id="results-section" class="hidden space-y-8">
+                <!-- Extracted Details -->
+                <div class="bg-gray-50 rounded-2xl p-6">
+                    <h2 class="text-2xl font-bold mb-4 border-b pb-2">Extracted Job Details</h2>
+                    <div id="job-details-container" class="text-left text-sm space-y-2"></div>
+                </div>
+                <!-- Generated Email -->
+                <div class="bg-gray-50 rounded-2xl p-6">
+                    <h2 class="text-2xl font-bold mb-4 border-b pb-2">Generated Email</h2>
+                    <div id="email-container" class="w-full h-full">
+                        <div id="result-email" class="text-left leading-relaxed"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Placeholder and Loader -->
+            <div id="loader-container" class="text-center p-6">
+                <div id="loader" class="loader mx-auto hidden"></div>
+                <div id="error-message" class="hidden text-red-600 bg-red-100 p-4 rounded-lg"></div>
+                <p id="placeholder-text" class="text-gray-500">Results will appear here.</p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const urlInput = document.getElementById('url-input');
+        const generateBtn = document.getElementById('generate-btn');
+        const loader = document.getElementById('loader');
+        const errorMessage = document.getElementById('error-message');
+        const placeholderText = document.getElementById('placeholder-text');
+        const resultsSection = document.getElementById('results-section');
+        const jobDetailsContainer = document.getElementById('job-details-container');
+        const resultEmail = document.getElementById('result-email');
+
+        generateBtn.addEventListener('click', handleGeneration);
+
+        async function handleGeneration() {
+            const jobUrl = urlInput.value.trim();
+            if (!jobUrl) {
+                showError("Please enter a valid URL.");
+                return;
+            }
+
+            setLoading(true);
+
+            try {
+                console.log("STEP 1: Sending request to backend...");
+                const response = await fetch('http://127.0.0.1:5001/generate-email', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: jobUrl }),
+                });
+
+                console.log("STEP 2: Received response from backend.", response);
+                const data = await response.json();
+                
+                console.log("STEP 3: Parsed JSON data from server:", data);
+
+                if (!response.ok) {
+                    throw new Error(data.error || `HTTP error! status: ${response.status}`);
+                }
+
+                displayResults(data);
+
+            } catch (error) {
+                console.error('An error occurred in the frontend:', error);
+                showError(`Failed to generate email. Please check the browser console for details. Error: ${error.message}`);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function setLoading(isLoading) {
+            console.log("Setting loading state to:", isLoading);
+            generateBtn.disabled = isLoading;
+            if (isLoading) {
+                resultsSection.classList.add('hidden');
+                loader.classList.remove('hidden');
+                errorMessage.classList.add('hidden');
+                placeholderText.classList.add('hidden');
+            } else {
+                loader.classList.add('hidden');
+            }
+        }
+
+        function showError(message) {
+            console.error("Displaying error:", message);
+            errorMessage.textContent = message;
+            errorMessage.classList.remove('hidden');
+            placeholderText.classList.remove('hidden');
+        }
+
+        function displayResults(data) {
+            console.log("STEP 4: Attempting to display results with received data.");
+            // Clear previous results
+            jobDetailsContainer.innerHTML = '';
+            resultEmail.textContent = '';
+
+            // Populate Job Details
+            if (data && data.job_details) {
+                const details = data.job_details;
+                jobDetailsContainer.innerHTML = `
+                    <p><strong>Role:</strong> ${details.role || 'Not found'}</p>
+                    <p><strong>Description:</strong> ${details.description || 'Not found'}</p>
+                    <p><strong>Skills:</strong> ${details.skills && details.skills.length > 0 ? details.skills.join(', ') : 'Not found'}</p>
+                    <p><strong>Experience:</strong> ${details.experience && details.experience.length > 0 ? '<ul>' + details.experience.map(e => `<li>- ${e}</li>`).join('') + '</ul>' : 'Not found'}</p>
+                `;
+            } else {
+                 console.warn("Job details object was missing in the server response.");
+                 jobDetailsContainer.innerHTML = `<p>Could not extract structured job details from the provided URL.</p>`;
+            }
+
+            // Populate Email
+            if (data && data.email) {
+                resultEmail.textContent = data.email;
+            } else {
+                console.warn("Email content was missing in the server response.");
+                resultEmail.textContent = "Could not generate an email based on the provided URL."
+            }
+            
+            // Show the results section
+            resultsSection.classList.remove('hidden');
+            console.log("STEP 5: Results section should now be visible.");
+        }
+    </script>
+</body>
+</html>
